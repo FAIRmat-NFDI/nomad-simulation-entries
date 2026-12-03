@@ -5,4 +5,5 @@ __pycache__/
 uv.lock
 *.backup
 .ipynb_checkpoints
+notebooks/data
 

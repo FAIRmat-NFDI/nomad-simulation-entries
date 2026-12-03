@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "jupyter>=1.1.1",
+    "pandas>=2.3.3",
     "requests>=2.31.0",
 ]
 
@@ -19,5 +20,10 @@ dev = [
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools]
-packages = ["scripts"]
+[tool.setuptools.packages.find]
+where = [
+    'src'
+]
+
+[project.scripts]
+nomad-simulation-test-pipeline = "nomad_simulation_test_pipeline.main:main"

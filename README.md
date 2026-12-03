@@ -100,3 +100,60 @@ uv run python -m scripts.collect_entries --codes "atomisticparsers:h5md_parser_e
 - Each code/parser gets its own metadata file saved alongside the entries JSONL
 - Simulation code queries use `results.method.simulation.program_name`
 - Parser queries use `parser_name`
+
+# nomad_simulation_test_pipeline
+
+Allows testing local NOMAD parser implementations using data hosted on the public NOMAD repository. It downloads raw files for specified entry IDs, runs the local NOMAD parser, and compares the resulting archives against reference archives.
+
+## Usage
+
+Run the pipeline for a single entry:
+
+```bash
+nomad-simulation-test-pipeline --entry-id ENTRY_ID
+```
+
+Alternatively, use a YAML configuration file to process multiple entries:
+
+```bash
+nomad-simulation-test-pipeline --config config.yaml
+```
+
+Example configuration:
+
+```yaml
+entry-ids:
+  - ENTRY_ID_1
+  - ENTRY_ID_2
+ignore-paths:
+  - data.path1
+  - data.path2
+nomad-exe-path: nomad
+mainfile-only: false
+overwrite: false
+continue: false
+skip-compare: false
+```
+
+## Configuration options
+
+    entry-ids: NOMAD entry IDs to process.
+
+    ignore-paths: Archive paths to exclude from comparison.
+
+    nomad-exe-path: Path to the local NOMAD executable.
+
+    mainfile-only: Download only the mainfile instead of all associated raw files.
+
+    overwrite: Allow overwriting existing files.
+
+    continue: Attempt to continue processing despite errors.
+
+    skip-compare: Skip comparison against reference archives.
+
+Configuration file values take precedence over command-line arguments. Use --help for available command-line options.
+Output
+
+Downloaded files, generated archives, and parser logs are stored in `data/<ENTRY_ID>/`. Reference archives must be provided at `data/references/<ENTRY_ID>.archive.json` unless comparison is disabled.
+
+Comparison results and parser error logs are printed to standard output in JSON format.

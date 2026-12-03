@@ -2,6 +2,7 @@
 from copy import deepcopy
 
 import pytest
+
 from nomad_simulation_test_pipeline.utils import compare_dicts
 
 

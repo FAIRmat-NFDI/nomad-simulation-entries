@@ -42,6 +42,10 @@ entry-ids:
 - a
 - b
 - c
+local-mainfiles:
+- path/to/a
+- path/to/b
+- path/to/c
 ignore-paths:
 - data.path1
 - data.path2
@@ -69,9 +73,13 @@ def get_raw_files(entry_id: str) -> zipfile.ZipFile:
     entry_raw_request.raise_for_status()
     return zipfile.ZipFile(BytesIO(entry_raw_request.content))
 
-def write_mainfile(entry_id: str, mainfile_name: str, mainfile_content: str, overwrite: bool = False) -> Path:
-    out_path = (Path("data") / entry_id).absolute()
+def prepare_out_path(entry_id: str, root: str = "data"):
+    out_path = (Path(root) / entry_id).absolute()
     os.makedirs(out_path, exist_ok=True)
+    return out_path
+
+def write_mainfile(entry_id: str, mainfile_name: str, mainfile_content: str, overwrite: bool = False) -> Path:
+    out_path = prepare_out_path(entry_id)
     out_file_path = out_path / mainfile_name
     if not os.path.exists(out_file_path) or overwrite:
         out_file_path.write_text(mainfile_content)
@@ -80,8 +88,7 @@ def write_mainfile(entry_id: str, mainfile_name: str, mainfile_content: str, ove
     return out_file_path
 
 def write_raw_files(entry_id: str, zipped_raw_data: zipfile.ZipFile, overwrite: bool = False) -> Path:
-    out_path = (Path("data") / entry_id).absolute()
-    os.makedirs(out_path, exist_ok=True)
+    out_path = prepare_out_path(entry_id)
     if len(os.listdir(out_path)) == 0 or overwrite:
         zipped_raw_data.extractall(out_path)
     else:
@@ -91,7 +98,7 @@ def write_raw_files(entry_id: str, zipped_raw_data: zipfile.ZipFile, overwrite: 
     return out_file_path
 
 def run_parser(nomad_exe_path: str, out_file_path: str | Path, entry_id: str) -> tuple[Path]:
-    out_path = (Path("data") / entry_id).absolute()
+    out_path = prepare_out_path(entry_id)
     process = run([nomad_exe_path, "parse", str(out_file_path), "--show-archive"], capture_output=True, check=True)
     archive_file_path = out_path / f"{entry_id}.archive.json"
     archive_file_path.write_text(process.stdout.decode())
@@ -117,9 +124,13 @@ def run_pipeline_single(entry_id: str,
                         mainfile_only: bool = False, 
                         overwrite: bool = False, 
                         nomad_exe_path: str = "nomad", 
+                        local_mainfile: str | None = None,
                         ignore_paths: list | None = None, 
                         skip_compare: bool = False) -> list[list, Path]:
-    out_file_path = prepare_files(entry_id, mainfile_only=mainfile_only, overwrite=overwrite)
+    if local_mainfile is None:
+        out_file_path = prepare_files(entry_id, mainfile_only=mainfile_only, overwrite=overwrite)
+    else:
+        out_file_path = local_mainfile
     archive_file_path, error_file_path = run_parser(nomad_exe_path, out_file_path, entry_id)
     if not skip_compare:
         comparsion_results = compare_to_reference(entry_id, archive_file_path, ignore_paths=ignore_paths)
@@ -141,6 +152,11 @@ def main():
                         default="none",
                         type=str, 
                         help="NOMAD entry_id of the entry to process")
+
+    parser.add_argument("--local-mainfile",
+                        default="none",
+                        type=str, 
+                        help="if data has been downloaded already, parse entry from this path instead")
 
     parser.add_argument("--nomad-exe-path",
                         default="nomad",
@@ -184,13 +200,21 @@ def main():
     
     assert "entry-ids" in config or args.entry_id != "none", "Provide entry ids either as command line argument or in config file"
 
-    entries = [args.entry_id] if not "entry-ids" in config else config["entry-ids"]
+    if not "entry-ids" in config:
+        entries = [args.entry_id]
+        local_paths = [None] if args.local_mainfile == "none" else [args.local_mainfile]
+    else:
+        entries = config["entry-ids"]
+        local_paths = list(config.get("local-mainfiles", []))
+    if len(local_paths) < len(entries):
+        local_paths += (len(entries) - len(local_paths)) * [None]
 
     results = {}
-    for entry in entries:
+    for entry, local_path in zip(entries, local_paths):
         try:
             comparsion_results, error_file_path = run_pipeline_single(
                 entry,
+                local_mainfile=local_path,
                 mainfile_only = config.get("mainfile-only", args.mainfile_only),
                 overwrite = config.get("overwrite", args.overwrite),
                 nomad_exe_path = config.get("nomad-exe-path", args.nomad_exe_path),

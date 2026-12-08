@@ -209,6 +209,12 @@ def main():
                         action="store_true",
                         help="skip comparison to the reference archive (located at data/references/ENTRY_ID.archive.json)")
 
+    parser.add_argument("--assert",
+                        action="store_true",
+                        help="raise an exception if any differences are discovered",
+                        dest="assert_")
+    
+
     args = parser.parse_args()
 
     if args.config != "none":
@@ -247,8 +253,10 @@ def main():
                 raise e  # noqa: TRY201
         sleep(1) # rate limit
 
-
     print(json.dumps(results))
+
+    if args.assert_:
+        assert sum(len(result['comparsion_results']) for result in results.values()) == 0, 'The comparison discovered differences between the candidate(s) and the reference'
 
 if __name__=="__main__":
     main()

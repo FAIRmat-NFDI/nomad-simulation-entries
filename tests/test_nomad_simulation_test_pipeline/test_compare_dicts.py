@@ -45,14 +45,14 @@ def test_nested_difference(archive):
         {
             "path": "run.0.calculation.0.energy.total.value",
             "kind": "different",
-            "left": -2.5e-14,
-            "right": -2.6e-14,
+            "candidate": -2.5e-14,
+            "reference": -2.6e-14,
         },
         {
             "path": "run.0.calculation.0.forces.0.1",
             "kind": "different",
-            "left": 2.0,
-            "right": 4.0,
+            "candidate": 2.0,
+            "reference": 4.0,
         },
     ]
 
@@ -99,30 +99,30 @@ def test_ignore_paths(archive, ignore_paths, expected_paths):
 
 
 def test_missing_keys_and_list_elements():
-    left = {"removed": None, "items": [1, 2]}
-    right = {"added": 3, "items": [1]}
+    candidate = {"removed": None, "items": [1, 2]}
+    reference = {"added": 3, "items": [1]}
 
-    assert compare_dicts(left, right) == [
+    assert compare_dicts(candidate, reference) == [
         {
             "path": "removed",
-            "kind": "missing_right",
-            "left": None,
+            "kind": "missing_reference",
+            "candidate": None,
         },
         {
             "path": "items.1",
-            "kind": "missing_right",
-            "left": 2,
+            "kind": "missing_reference",
+            "candidate": 2,
         },
         {
             "path": "added",
-            "kind": "missing_left",
-            "right": 3,
+            "kind": "missing_candidate",
+            "reference": 3,
         },
     ]
 
     assert compare_dicts(
-        left,
-        right,
+        candidate,
+        reference,
         ignore_paths=["removed", "items.1", "added"],
     ) == []
 

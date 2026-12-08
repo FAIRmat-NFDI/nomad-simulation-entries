@@ -2,7 +2,7 @@ import json
 import sys
 import zipfile
 from io import BytesIO
-from subprocess import CompletedProcess
+from subprocess import CalledProcessError, CompletedProcess
 from unittest.mock import Mock, call
 
 import pytest
@@ -121,7 +121,6 @@ def expected_parser_call(path, executable="nomad"):
     return call(
         [executable, "parse", str(path), "--show-archive"],
         capture_output=True,
-        check=True,
     )
 
 
@@ -199,7 +198,7 @@ def test_run_pipeline_single(tmp_path, monkeypatch, mock_parser):
     assert comparison_results == expected_results
     assert mock_parser.call_args_list == [expected_parser_call(entry_dir / MAINFILE)]
     mock_compare.assert_called_once_with(
-        reference_archive, ARCHIVE, ignore_paths=["data.metadata"]
+        ARCHIVE, reference_archive, ignore_paths=["data.metadata"]
     )
 
 
@@ -427,6 +426,45 @@ def test_custom_references_path(
     }
 
 
+@pytest.mark.parametrize(
+    "reference_energy, assert_matches",
+    [
+        pytest.param(1.0, True, id="matching-archives"),
+        pytest.param(2.0, True, id="differences-fail-with-assert"),
+        pytest.param(2.0, False, id="differences-are-reported-by-default"),
+    ],
+)
+def test_assert_archive_comparison(
+    tmp_path, monkeypatch, mock_parser, write_config, capsys,
+    reference_energy, assert_matches,
+):
+    reference_dir = tmp_path / "data" / "references"
+    reference_dir.mkdir(parents=True)
+    (reference_dir / f"{ENTRY_ID}.archive.json").write_text(json.dumps(ARCHIVE))
+    (reference_dir / f"{SECOND_ENTRY_ID}.archive.json").write_text(
+        json.dumps({"data": {"energy": reference_energy}})
+    )
+    config_path = write_config({"entry-ids": [ENTRY_ID, SECOND_ENTRY_ID]})
+    if assert_matches:
+        monkeypatch.setattr(
+            sys, "argv", ["pipeline", "--config", str(config_path), "--assert"]
+        )
+
+    has_differences = reference_energy != ARCHIVE["data"]["energy"]
+    if assert_matches and has_differences:
+        with pytest.raises(AssertionError, match="The comparison discovered differences"):
+            pipeline.main()
+    else:
+        pipeline.main()
+
+    results = json.loads(capsys.readouterr().out)
+    assert results[ENTRY_ID]["comparsion_results"] == []
+    differences = results[SECOND_ENTRY_ID]["comparsion_results"]
+    assert [difference["path"] for difference in differences] == (
+        ["data.energy"] if has_differences else []
+    )
+
+
 @pytest.mark.parametrize("continue_on_error", [False, True])
 def test_continue_on_error(
     write_config, mock_parser, mock_sleep, capsys, continue_on_error
@@ -454,10 +492,9 @@ def test_continue_on_error(
         mock_sleep.assert_not_called()
 
 
-def test_nonzero_parser_exit_preserves_output(
+def test_nonzero_parser_exit_reports_stderr(
     tmp_path, monkeypatch, mock_parser, mock_sleep, capsys
 ):
-    # Without check=True, a nonzero exit is not itself an exception.
     mock_parser.return_value = CompletedProcess(
         args=[],
         returncode=1,
@@ -468,16 +505,18 @@ def test_nonzero_parser_exit_preserves_output(
         sys, "argv", ["pipeline", "--entry-id", ENTRY_ID, "--skip-compare"]
     )
 
-    pipeline.main()
+    with pytest.raises(CalledProcessError) as error:
+        pipeline.main()
 
     entry_dir = tmp_path / "data" / ENTRY_ID
     assert mock_parser.call_args_list == [expected_parser_call(entry_dir / MAINFILE)]
-    assert (entry_dir / f"{ENTRY_ID}.archive.json").read_bytes() == b""
-    assert (entry_dir / f"{ENTRY_ID}.archive.err").read_text() == "Parser failed"
-    assert json.loads(capsys.readouterr().out) == {
-        ENTRY_ID: {"comparsion_results": [], "errors": "Parser failed"}
-    }
-    mock_sleep.assert_called_once_with(1)
+    assert error.value.returncode == 1
+    assert not (entry_dir / f"{ENTRY_ID}.archive.json").exists()
+    assert not (entry_dir / f"{ENTRY_ID}.archive.err").exists()
+    captured = capsys.readouterr()
+    assert "Parser failed" in captured.err
+    assert captured.out == ""
+    mock_sleep.assert_not_called()
 
 
 def test_invalid_archive_preserves_parser_logs(tmp_path, mock_parser):
@@ -486,9 +525,9 @@ def test_invalid_archive_preserves_parser_logs(tmp_path, mock_parser):
     (reference_dir / f"{ENTRY_ID}.archive.json").write_text(json.dumps(ARCHIVE))
     mock_parser.return_value = CompletedProcess(
         args=[],
-        returncode=1,
+        returncode=0,
         stdout=b"not valid JSON",
-        stderr=b"Parser failed",
+        stderr=b"Example parser log",
     )
 
     # Comparison still fails if the parser did not produce valid JSON.
@@ -497,4 +536,4 @@ def test_invalid_archive_preserves_parser_logs(tmp_path, mock_parser):
 
     entry_dir = tmp_path / "data" / ENTRY_ID
     assert (entry_dir / f"{ENTRY_ID}.archive.json").read_text() == "not valid JSON"
-    assert (entry_dir / f"{ENTRY_ID}.archive.err").read_text() == "Parser failed"
+    assert (entry_dir / f"{ENTRY_ID}.archive.err").read_text() == "Example parser log"

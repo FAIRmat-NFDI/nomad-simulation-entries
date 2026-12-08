@@ -168,6 +168,16 @@ skip-compare: false
 
 Configuration file values take precedence over their corresponding command-line arguments. Use `--help` for all available command-line options.
 
+### Fail on archive differences
+
+Pass the `--assert` command-line flag to make the pipeline exit with a nonzero status if any comparison reports differences. The pipeline prints the JSON results before raising the assertion.
+
+```bash
+nomad-simulation-test-pipeline --config config.yaml --assert
+```
+
+The assertion checks only differences reported by comparisons. It honors `--ignore-paths` and has no differences to check when comparison is skipped. Entries omitted under `--continue` are outside the assertion's scope.
+
 ### Output
 
 Downloaded files, generated archives and parser logs are stored in `data/<ENTRY_ID>/`. When comparison is enabled, provide `<ENTRY_ID>.archive.json` in the reference archive directory.

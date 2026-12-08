@@ -6,7 +6,7 @@ from argparse import ArgumentParser, RawDescriptionHelpFormatter
 from copy import deepcopy
 from io import BytesIO
 from pathlib import Path
-from subprocess import run
+from subprocess import CalledProcessError, run
 from textwrap import dedent
 from time import sleep
 
@@ -100,7 +100,12 @@ def write_raw_files(entry_id: str, zipped_raw_data: zipfile.ZipFile, overwrite: 
 
 def run_parser(nomad_exe_path: str, out_file_path: str | Path, entry_id: str) -> tuple[Path]:
     out_path = prepare_out_path(entry_id)
-    process = run([nomad_exe_path, "parse", str(out_file_path), "--show-archive"], capture_output=True, check=True)
+    process = run([nomad_exe_path, "parse", str(out_file_path), "--show-archive"], capture_output=True)  # noqa: PLW1510
+    try:
+        process.check_returncode()
+    except CalledProcessError:
+        print(process.stderr, file=sys.stderr)
+        raise
     archive_file_path = out_path / f"{entry_id}.archive.json"
     archive_file_path.write_text(process.stdout.decode())
     error_file_path = out_path / f"{entry_id}.archive.err"
@@ -115,7 +120,7 @@ def compare_to_reference(entry_id: str,
     ref_path = Path(references_path).absolute() / f"{entry_id}.archive.json"
     reference_archive = json.loads(ref_path.read_text())
     parsed_archive = json.loads(archive_file_path.read_text())    
-    return compare_dicts(reference_archive, parsed_archive, ignore_paths=ignore_paths)
+    return compare_dicts(parsed_archive, reference_archive, ignore_paths=ignore_paths)
 
 def prepare_files(entry_id: str, mainfile_only: bool = False, overwrite: bool = False):
     if mainfile_only:

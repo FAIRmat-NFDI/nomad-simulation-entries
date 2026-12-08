@@ -6,8 +6,8 @@ from math import isclose
 
 
 def compare_dicts(
-    left,
-    right,
+    candidate,
+    reference,
     ignore_paths=(),
     *,
     rel_tol=0.0,
@@ -28,15 +28,15 @@ def compare_dicts(
         if a is missing:
             yield {
                 "path": current_path,
-                "kind": "missing_left",
-                "right": b,
+                "kind": "missing_candidate",
+                "reference": b,
             }
 
         elif b is missing:
             yield {
                 "path": current_path,
-                "kind": "missing_right",
-                "left": a,
+                "kind": "missing_reference",
+                "candidate": a,
             }
 
         elif isinstance(a, dict) and isinstance(b, dict):
@@ -64,16 +64,16 @@ def compare_dicts(
                 yield {
                     "path": current_path,
                     "kind": "different",
-                    "left": a,
-                    "right": b,
+                    "candidate": a,
+                    "reference": b,
                 }
 
     def compare_lists(a, b, path):
         """Compare lists without considering their ordering."""
         size = max(len(a), len(b))
 
-        left_match = {}
-        right_match = {}
+        candidate_match = {}
+        reference_match = {}
 
         def candidate(i, j):
             """Construct arguments for comparing two elements."""
@@ -102,34 +102,34 @@ def compare_dicts(
 
                     parents[j] = i
 
-                    if j not in right_match:
+                    if j not in reference_match:
                         # Found an available match. Update assignments.
                         while j is not None:
                             i = parents[j]
-                            previous = left_match.get(i)
+                            previous = candidate_match.get(i)
 
-                            left_match[i] = j
-                            right_match[j] = i
+                            candidate_match[i] = j
+                            reference_match[j] = i
 
                             j = previous
 
                         return
 
-                    queue.append(right_match[j])
+                    queue.append(reference_match[j])
 
         # Find as many equivalent pairs as possible.
         for i in range(size):
             augment(i)
 
         # Report differences between remaining unmatched elements.
-        unmatched_left = (
-            i for i in range(size) if i not in left_match
+        unmatched_candidate = (
+            i for i in range(size) if i not in candidate_match
         )
-        unmatched_right = (
-            j for j in range(size) if j not in right_match
+        unmatched_reference = (
+            j for j in range(size) if j not in reference_match
         )
 
-        for i, j in zip(unmatched_left, unmatched_right):
+        for i, j in zip(unmatched_candidate, unmatched_reference):
             yield from compare(*candidate(i, j))
 
-    return list(compare(left, right))
+    return list(compare(candidate, reference))

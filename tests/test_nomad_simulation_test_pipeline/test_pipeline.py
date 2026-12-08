@@ -391,11 +391,40 @@ def test_ignore_paths(
         ENTRY_ID,
         tmp_path / "data" / ENTRY_ID / f"{ENTRY_ID}.archive.json",
         ignore_paths=ignore_paths,
+        references_path="data/references",
     )
     mock_sleep.assert_called_once_with(1)
     results = json.loads(capsys.readouterr().out)
     assert results[ENTRY_ID]["comparsion_results"] == []
     assert results[ENTRY_ID]["errors"] == "Example parser log"
+
+
+@pytest.mark.parametrize("use_config", [False, True], ids=["cli", "config"])
+def test_custom_references_path(
+    tmp_path, monkeypatch, mock_parser, write_config, capsys, use_config
+):
+    reference_dir = tmp_path / "custom" / "references"
+    reference_dir.mkdir(parents=True)
+    (reference_dir / f"{ENTRY_ID}.archive.json").write_text(json.dumps(ARCHIVE))
+
+    if use_config:
+        config_path = write_config({
+            "entry-ids": [ENTRY_ID],
+            "references-path": str(reference_dir),
+        })
+        args = ["--config", str(config_path), "--references-path", "unused"]
+    else:
+        args = [
+            "--entry-id", ENTRY_ID,
+            "--references-path", str(reference_dir.relative_to(tmp_path)),
+        ]
+    monkeypatch.setattr(sys, "argv", ["pipeline", *args])
+
+    pipeline.main()
+
+    assert json.loads(capsys.readouterr().out) == {
+        ENTRY_ID: {"comparsion_results": [], "errors": "Example parser log"}
+    }
 
 
 @pytest.mark.parametrize("continue_on_error", [False, True])

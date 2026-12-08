@@ -46,6 +46,7 @@ local-mainfiles:
 - path/to/a
 - path/to/b
 - path/to/c
+references-path: data/references
 ignore-paths:
 - data.path1
 - data.path2
@@ -106,9 +107,12 @@ def run_parser(nomad_exe_path: str, out_file_path: str | Path, entry_id: str) ->
     error_file_path.write_text(process.stderr.decode())
     return (archive_file_path, error_file_path)
 
-def compare_to_reference(entry_id: str, archive_file_path: Path, ignore_paths: list | None = None) -> list[dict]:
+def compare_to_reference(entry_id: str, 
+                         archive_file_path: Path, 
+                         ignore_paths: list | None = None, 
+                         references_path: str | Path = 'data/references') -> list[dict]:
     ignore_paths = [] if ignore_paths is None else ignore_paths
-    ref_path = Path("data").absolute() / f"references/{entry_id}.archive.json"
+    ref_path = Path(references_path).absolute() / f"{entry_id}.archive.json"
     reference_archive = json.loads(ref_path.read_text())
     parsed_archive = json.loads(archive_file_path.read_text())    
     return compare_dicts(reference_archive, parsed_archive, ignore_paths=ignore_paths)
@@ -123,7 +127,8 @@ def prepare_files(entry_id: str, mainfile_only: bool = False, overwrite: bool = 
 def run_pipeline_single(entry_id: str, 
                         mainfile_only: bool = False, 
                         overwrite: bool = False, 
-                        nomad_exe_path: str = "nomad", 
+                        nomad_exe_path: str = "nomad",
+                        references_path: str | Path = "data/references", 
                         local_mainfile: str | None = None,
                         ignore_paths: list | None = None, 
                         skip_compare: bool = False) -> list[list, Path]:
@@ -133,7 +138,10 @@ def run_pipeline_single(entry_id: str,
         out_file_path = local_mainfile
     archive_file_path, error_file_path = run_parser(nomad_exe_path, out_file_path, entry_id)
     if not skip_compare:
-        comparsion_results = compare_to_reference(entry_id, archive_file_path, ignore_paths=ignore_paths)
+        comparsion_results = compare_to_reference(entry_id, 
+                                                  archive_file_path, 
+                                                  ignore_paths=ignore_paths, 
+                                                  references_path=references_path)
     else:
         comparsion_results = []
     return [comparsion_results, error_file_path]
@@ -163,6 +171,11 @@ def main():
                         type=str,
                         help="path to NOMAD executable")
 
+    parser.add_argument("--references-path",
+                        default="data/references",
+                        type=str,
+                        help="relative local path to reference archives")
+    
     parser.add_argument("--ignore-paths",
                         default=(),
                         nargs="+",
@@ -218,6 +231,7 @@ def main():
                 mainfile_only = config.get("mainfile-only", args.mainfile_only),
                 overwrite = config.get("overwrite", args.overwrite),
                 nomad_exe_path = config.get("nomad-exe-path", args.nomad_exe_path),
+                references_path = config.get("references-path", args.references_path),
                 ignore_paths = config.get("ignore-paths", args.ignore_paths),
                 skip_compare = config.get("skip-compare", args.skip_compare))
             results[entry] = {"comparsion_results": comparsion_results, "errors": error_file_path.read_text()}

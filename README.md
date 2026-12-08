@@ -121,6 +121,12 @@ Process an existing local mainfile without downloading data:
 nomad-simulation-test-pipeline --entry-id ENTRY_ID --local-mainfile simulation.out
 ```
 
+Use `--references-path` to choose a directory of reference archives.
+
+```bash
+nomad-simulation-test-pipeline --entry-id ENTRY_ID --references-path path/to/references
+```
+
 Alternatively, use a YAML configuration file to process multiple entries:
 
 ```bash
@@ -137,6 +143,7 @@ entry-ids:
 local-mainfiles:
   - simulation.out
   - null
+references-path: path/to/references
 ignore-paths:
   - data.path1
   - data.path2
@@ -151,6 +158,7 @@ skip-compare: false
 
 - `entry-ids`: NOMAD entry IDs to process.
 - `local-mainfiles`: Local mainfile paths corresponding to the entry IDs in the same order. Use `null` or omit trailing paths to download the corresponding entries instead.
+- `references-path` sets the reference archive directory, which defaults to `data/references`. Relative paths are resolved from the current working directory. Absolute paths are also supported.
 - `ignore-paths`: Archive paths to exclude from comparison.
 - `nomad-exe-path`: Path to the local NOMAD executable.
 - `mainfile-only`: Download only the mainfile instead of all associated raw files.
@@ -162,6 +170,6 @@ Configuration file values take precedence over their corresponding command-line 
 
 ### Output
 
-Downloaded files, generated archives and parser logs are stored in `data/<ENTRY_ID>/`. Reference archives must be provided at `data/references/<ENTRY_ID>.archive.json` unless comparison is disabled.
+Downloaded files, generated archives and parser logs are stored in `data/<ENTRY_ID>/`. When comparison is enabled, provide `<ENTRY_ID>.archive.json` in the reference archive directory.
 
 Comparison results and parser logs are printed to standard output in JSON format. Failed entries are omitted from the results when `--continue` is enabled. A one-second delay is applied after each processed or skipped entry.

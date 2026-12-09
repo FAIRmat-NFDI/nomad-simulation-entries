@@ -100,3 +100,86 @@ uv run python -m scripts.collect_entries --codes "atomisticparsers:h5md_parser_e
 - Each code/parser gets its own metadata file saved alongside the entries JSONL
 - Simulation code queries use `results.method.simulation.program_name`
 - Parser queries use `parser_name`
+
+# nomad_simulation_test_pipeline
+
+# Local NOMAD Parser Test Pipeline
+
+This script tests local NOMAD parser implementations using data from the public NOMAD repository or previously downloaded local files. It runs the local NOMAD parser and compares the resulting archives against reference archives.
+
+## Usage
+
+Download and process a NOMAD entry:
+
+```bash
+nomad-simulation-test-pipeline --entry-id ENTRY_ID
+```
+
+Process an existing local mainfile without downloading data:
+
+```bash
+nomad-simulation-test-pipeline --entry-id ENTRY_ID --local-mainfile simulation.out
+```
+
+Use `--references-path` to choose a directory of reference archives.
+
+```bash
+nomad-simulation-test-pipeline --entry-id ENTRY_ID --references-path path/to/references
+```
+
+Alternatively, use a YAML configuration file to process multiple entries:
+
+```bash
+nomad-simulation-test-pipeline --config config.yaml
+```
+
+Example configuration:
+
+```yaml
+entry-ids:
+  - ENTRY_ID_1
+  - ENTRY_ID_2
+  - ENTRY_ID_3
+local-mainfiles:
+  - simulation.out
+  - null
+references-path: path/to/references
+ignore-paths:
+  - data.path1
+  - data.path2
+nomad-exe-path: nomad
+mainfile-only: false
+overwrite: false
+continue: true
+skip-compare: false
+```
+
+### Configuration options
+
+- `entry-ids`: NOMAD entry IDs to process.
+- `local-mainfiles`: Local mainfile paths corresponding to the entry IDs in the same order. Use `null` or omit trailing paths to download the corresponding entries instead.
+- `references-path` sets the reference archive directory, which defaults to `data/references`. Relative paths are resolved from the current working directory. Absolute paths are also supported.
+- `ignore-paths`: Archive paths to exclude from comparison.
+- `nomad-exe-path`: Path to the local NOMAD executable.
+- `mainfile-only`: Download only the mainfile instead of all associated raw files.
+- `overwrite`: Allow overwriting existing downloaded files.
+- `continue`: Continue processing subsequent entries if an entry fails.
+- `skip-compare`: Skip comparison against reference archives.
+
+Configuration file values take precedence over their corresponding command-line arguments. Use `--help` for all available command-line options.
+
+### Fail on archive differences
+
+Pass the `--assert` command-line flag to make the pipeline exit with a nonzero status if any comparison reports differences. The pipeline prints the JSON results before raising the assertion.
+
+```bash
+nomad-simulation-test-pipeline --config config.yaml --assert
+```
+
+The assertion checks only differences reported by comparisons. It honors `--ignore-paths` and has no differences to check when comparison is skipped. Entries omitted under `--continue` are outside the assertion's scope.
+
+### Output
+
+Downloaded files, generated archives and parser logs are stored in `data/<ENTRY_ID>/`. When comparison is enabled, provide `<ENTRY_ID>.archive.json` in the reference archive directory.
+
+Comparison results and parser logs are printed to standard output in JSON format. Failed entries are omitted from the results when `--continue` is enabled. A one-second delay is applied after each processed or skipped entry.

@@ -7,7 +7,7 @@ def test_stable_pick_deterministic():
     second = stable_pick(entries[::-1], seed=0)
     assert first == second
 
-    changed = stable_pick(entries, seed=1)
+    changed = stable_pick(entries, seed=2)
     assert changed != first
 
 

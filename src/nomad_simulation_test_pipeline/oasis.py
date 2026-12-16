@@ -6,15 +6,29 @@ from time import sleep
 
 import requests
 
-from nomad_simulation_test_pipeline.utils import compare_dicts, read_config_file
+from nomad_simulation_test_pipeline.utils import compare_dicts
 
 NOMAD_URL = "https://nomad-lab.eu/backend/playground/api/v1"
-EXAMPLE_CONFIG_FILE=""" """
+EXAMPLE_CONFIG_FILE = f"""continue: true
+entry-ids:
+- entry-id-1
+- entry-id-2
+project-ids:
+- upload-id-1
+nomad-url: {NOMAD_URL}
+references-path: data/references
+ignore-paths:
+- data.path1
+- data.path2
+processing-retries: 10
+processing-sleeptime: 30
+skip-compare: false"""
 PROGRAM_DESCRIPTION="""Reprocess uploads in the NOMAD playground and compare the archives to local references.
 
 You can use a config file in yaml format to configure the program. 
 If no config or arguments are used, default values apply. 
-The config overrides command line arguments."""
+The config overrides command line arguments.
+"""
 
 class PATError(Exception):
     pass

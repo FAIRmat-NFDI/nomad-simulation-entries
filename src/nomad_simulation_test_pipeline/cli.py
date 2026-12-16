@@ -1,17 +1,34 @@
 import json
 import sys
 from argparse import ArgumentParser, RawDescriptionHelpFormatter
+from pathlib import Path
 from textwrap import dedent
 from time import sleep
-from pathlib import Path
+
+import yaml
 
 from nomad_simulation_test_pipeline.local import (
     EXAMPLE_CONFIG_FILE as EXAMPLE_CONFIG_FILE_LOCAL,
+)
+from nomad_simulation_test_pipeline.local import (
     PROGRAM_DESCRIPTION as PROGRAM_DESCRIPTION_LOCAL,
+)
+from nomad_simulation_test_pipeline.local import (
     run_pipeline_single,
 )
+from nomad_simulation_test_pipeline.oasis import (
+    EXAMPLE_CONFIG_FILE as EXAMPLE_CONFIG_FILE_OASIS,
+)
+from nomad_simulation_test_pipeline.oasis import (
+    NOMAD_URL,
+    download_archive,
+    reprocess_project,
+    run_oasis_pipeline_single,
+)
+from nomad_simulation_test_pipeline.oasis import (
+    PROGRAM_DESCRIPTION as PROGRAM_DESCRIPTION_OASIS,
+)
 from nomad_simulation_test_pipeline.utils import read_config_file
-from nomad_simulation_test_pipeline.oasis import run_oasis_pipeline_single, reprocess_project, NOMAD_URL, download_archive, EXAMPLE_CONFIG_FILE as EXAMPLE_CONFIG_FILE_OASIS, PROGRAM_DESCRIPTION as PROGRAM_DESCRIPTION_OASIS
 
 
 def main_local():
@@ -142,7 +159,17 @@ def main_oasis():
                         default="data/references",
                         type=str,
                         help="relative local path to reference archives")
-    
+
+    parser.add_argument("--processing-retries",
+                        default=10,
+                        type=int,
+                        help="retries for checking if processing succeeded")
+
+    parser.add_argument("--processing-sleeptime",
+                        default=30,
+                        type=int,
+                        help="sleeptime in seconds between checks if processing succeeded")
+
     parser.add_argument("--ignore-paths",
                         default=(),
                         nargs="+",
@@ -153,6 +180,11 @@ def main_oasis():
                         default="none",
                         type=str, 
                         help="path to config yaml file")
+
+    parser.add_argument("--nomad-url",
+                        default=NOMAD_URL,
+                        type=str,
+                        help="URL of NOMAD instance to use")
 
     parser.add_argument("--overwrite",
                         action="store_true",
@@ -172,6 +204,9 @@ def main_oasis():
                         help="raise an exception if any differences are discovered",
                         dest="assert_")
     
+    parser.add_argument("--create-reference",
+                        action="store_true",
+                        help="create a reference archive at references-path")
 
     args = parser.parse_args()
 
@@ -180,37 +215,38 @@ def main_oasis():
     else:
         config = {}
     
-    assert "entry-ids" in config or args.entry_ids != [], "Provide entry ids either as command line argument or in config file"
-
-    if "project-ids" not in config and args.entry_id == []:
-        print("warning: no reprocessing is done", file=sys.stderr)
-
+    nomad_url = config.get("nomad-url", args.nomad_url)
     references_path = config.get("references-path", args.references_path)
 
     if args.create_reference:
         assert args.reference_entry_id != "none", "please provide entry id of reference to create with cli argument --reference-entry-id"
-        archive = download_archive(args.reference_entry_id, args.nomad_url)
+        archive = download_archive(args.reference_entry_id, nomad_url)
         processing_logs = archive.pop("processing_logs")
         out_path = Path(references_path).absolute() / f"{args.reference_entry_id}.archive.json"
         if out_path.exists() and not args.overwrite:
             raise FileExistsError(f"file exists at {out_path}")
-        out_path.write_text(archive)
+        out_path.write_text(json.dumps(archive))
         errors = [data for data in processing_logs if data["level"] in ['ERROR', 'EXCEPTION']]
         warnings = [data for data in processing_logs if data["level"] in ['WARNING']]
         if len(errors) > 0:
-            print("warning: created reference data had errors", file=sys.stderr)
+            print("==== created reference data had errors ====", file=sys.stderr)
             for error in errors:
-                print(error, file=sys.stderr)
+                print(yaml.safe_dump(error), file=sys.stderr)
         if len(warnings) > 0:
-            print("warning: created reference data had warnings", file=sys.stderr)
+            print("==== warning: created reference data had warnings ====", file=sys.stderr)
             for warning in warnings:
-                print(warning, file=sys.stderr)
+                print(yaml.safe_dump(warning), file=sys.stderr)
         return
+
+    assert "entry-ids" in config or args.entry_ids != [], "Provide entry ids either as command line argument or in config file"
+
+    if "project-ids" not in config and args.project_ids == []:
+        print("warning: no reprocessing is done", file=sys.stderr)
 
     uploads = config.get("project-ids", args.project_ids)
     for upload_id in uploads:
         success = reprocess_project(upload_id, 
-                                    args.nomad_url,
+                                    nomad_url,
                                     retry=config.get("processing-retries", args.processing_retries),
                                     sleeptime=config.get("processing-sleeptime", args.processing_sleeptime))
         assert success, f"failed to process project {upload_id}"
@@ -221,7 +257,7 @@ def main_oasis():
         try:
             comparison_results, errors = run_oasis_pipeline_single(
                 entry_id, 
-                args.nomad_url,
+                nomad_url,
                 references_path = config.get("references-path", args.references_path),
                 ignore_paths = config.get("ignore-paths", args.ignore_paths),
                 skip_compare = config.get("skip-compare", args.skip_compare))

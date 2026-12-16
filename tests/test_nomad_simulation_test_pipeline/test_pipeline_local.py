@@ -8,8 +8,8 @@ from unittest.mock import Mock, call
 import pytest
 import requests
 import yaml
-
-from nomad_simulation_test_pipeline import main as pipeline
+from nomad_simulation_test_pipeline import cli
+from nomad_simulation_test_pipeline import local as pipeline
 
 ENTRY_ID = "test-entry"
 SECOND_ENTRY_ID = "second-entry"
@@ -35,7 +35,7 @@ def working_directory(tmp_path, monkeypatch):
 def mock_sleep(monkeypatch):
     """Prevent real rate-limit delays."""
     sleep = Mock()
-    monkeypatch.setattr(pipeline, "sleep", sleep)
+    monkeypatch.setattr(cli, "sleep", sleep)
     return sleep
 
 
@@ -293,7 +293,7 @@ def test_local_mainfile_cli(
         ]
     )
 
-    pipeline.main()
+    cli.main_local()
 
     get, post = mock_downloads
     get.assert_not_called()
@@ -321,7 +321,7 @@ def test_local_mainfiles_config(
         "skip-compare": True,
     })
 
-    pipeline.main()
+    cli.main_local()
 
     get, post = mock_downloads
     get.assert_not_called()
@@ -349,7 +349,7 @@ def test_mixed_local_and_remote_config(
         "skip-compare": True,
     })
 
-    pipeline.main()
+    cli.main_local()
 
     get, post = mock_downloads
     assert get.call_args_list == [
@@ -384,7 +384,7 @@ def test_ignore_paths(
             "pipeline", "--entry-id", ENTRY_ID, "--ignore-paths", *ignore_paths
         ])
 
-    pipeline.main()
+    cli.main_local()
 
     mock_compare.assert_called_once_with(
         ENTRY_ID,
@@ -419,7 +419,7 @@ def test_custom_references_path(
         ]
     monkeypatch.setattr(sys, "argv", ["pipeline", *args])
 
-    pipeline.main()
+    cli.main_local()
 
     assert json.loads(capsys.readouterr().out) == {
         ENTRY_ID: {"comparsion_results": [], "errors": "Example parser log"}
@@ -453,9 +453,9 @@ def test_assert_archive_comparison(
     has_differences = reference_energy != ARCHIVE["data"]["energy"]
     if assert_matches and has_differences:
         with pytest.raises(AssertionError, match="The comparison discovered differences"):
-            pipeline.main()
+            cli.main_local()
     else:
-        pipeline.main()
+        cli.main_local()
 
     results = json.loads(capsys.readouterr().out)
     assert results[ENTRY_ID]["comparsion_results"] == []
@@ -476,7 +476,7 @@ def test_continue_on_error(
     })
 
     if continue_on_error:
-        pipeline.main()
+        cli.main_local()
         captured = capsys.readouterr()
         results = json.loads(captured.out)
         assert FAILED_ENTRY_ID not in results
@@ -487,7 +487,7 @@ def test_continue_on_error(
         assert mock_sleep.call_args_list == [call(1), call(1)]
     else:
         with pytest.raises(requests.HTTPError, match="Download failed"):
-            pipeline.main()
+            cli.main_local()
         mock_parser.assert_not_called()
         mock_sleep.assert_not_called()
 
@@ -506,7 +506,7 @@ def test_nonzero_parser_exit_reports_stderr(
     )
 
     with pytest.raises(CalledProcessError) as error:
-        pipeline.main()
+        cli.main_local()
 
     entry_dir = tmp_path / "data" / ENTRY_ID
     assert mock_parser.call_args_list == [expected_parser_call(entry_dir / MAINFILE)]

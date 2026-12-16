@@ -1,10 +1,17 @@
-# thanks chatty
-
 from collections import deque
 from itertools import chain
 from math import isclose
+from pathlib import Path
+
+import yaml
 
 
+def read_config_file(config_path: str):
+    config_path = Path(config_path)
+    return yaml.safe_load(config_path.read_text())
+
+
+# thanks chatty
 def compare_dicts(
     candidate,
     reference,

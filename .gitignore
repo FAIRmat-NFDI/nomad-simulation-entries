@@ -6,4 +6,5 @@ uv.lock
 *.backup
 .ipynb_checkpoints
 notebooks/data
-
+build
+.env

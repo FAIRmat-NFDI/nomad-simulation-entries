@@ -26,4 +26,5 @@ where = [
 ]
 
 [project.scripts]
-nomad-simulation-test-pipeline = "nomad_simulation_test_pipeline.main:main"
+nomad-simulation-test-pipeline = "nomad_simulation_test_pipeline.cli:main_local"
+nomad-simulation-oasis-pipeline = "nomad_simulation_test_pipeline.cli:main_oasis"

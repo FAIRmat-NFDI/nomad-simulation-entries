@@ -25,6 +25,8 @@ processing-sleeptime: 30
 skip-compare: false"""
 PROGRAM_DESCRIPTION="""Reprocess uploads in the NOMAD playground and compare the archives to local references.
 
+Authentication is done with a NOMAD PAT. To use it, please export NOMAD_PAT=<your_PAT> before running the program.
+
 You can use a config file in yaml format to configure the program. 
 If no config or arguments are used, default values apply. 
 The config overrides command line arguments.

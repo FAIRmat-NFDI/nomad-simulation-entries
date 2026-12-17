@@ -225,7 +225,7 @@ def main_oasis():
         out_path = Path(references_path).absolute() / f"{args.reference_entry_id}.archive.json"
         if out_path.exists() and not args.overwrite:
             raise FileExistsError(f"file exists at {out_path}")
-        out_path.write_text(json.dumps(archive))
+        out_path.write_text(json.dumps(archive, indent=4))
         errors = [data for data in processing_logs if data["level"] in ['ERROR', 'EXCEPTION']]
         warnings = [data for data in processing_logs if data["level"] in ['WARNING']]
         if len(errors) > 0:
@@ -268,7 +268,7 @@ def main_oasis():
             else:
                 raise
 
-    print(json.dumps(results))
+    print(json.dumps(results, indent=4))
 
     if args.assert_:
         assert sum(len(result['comparsion_results']) for result in results.values()) == 0, 'The comparison discovered differences between the candidate(s) and the reference'

@@ -183,3 +183,89 @@ The assertion checks only differences reported by comparisons. It honors `--igno
 Downloaded files, generated archives and parser logs are stored in `data/<ENTRY_ID>/`. When comparison is enabled, provide `<ENTRY_ID>.archive.json` in the reference archive directory.
 
 Comparison results and parser logs are printed to standard output in JSON format. Failed entries are omitted from the results when `--continue` is enabled. A one-second delay is applied after each processed or skipped entry.
+
+# NOMAD Oasis Parser Test Pipeline
+
+This pipeline reprocesses uploads on a NOMAD Oasis instance and compares the resulting entry archives against local reference archives. It uses the NOMAD playground by default.
+
+## Usage
+
+Export a personal access token (PAT) for the NOMAD instance before running the pipeline.
+
+```bash
+export NOMAD_PAT='YOUR_NOMAD_PAT'
+```
+
+Compare existing entry archives against their references.
+
+```bash
+nomad-simulation-oasis-pipeline --entry-ids ENTRY_ID_1 ENTRY_ID_2
+```
+
+Reprocess an upload before comparing its entries. Pass upload IDs to `--project-ids` and entry IDs to `--entry-ids`.
+
+```bash
+nomad-simulation-oasis-pipeline --project-ids UPLOAD_ID --entry-ids ENTRY_ID_1 ENTRY_ID_2
+```
+
+Alternatively, use a YAML configuration file.
+
+```bash
+nomad-simulation-oasis-pipeline --config oasis.yaml
+```
+
+Example configuration
+
+```yaml
+entry-ids:
+  - ENTRY_ID_1
+  - ENTRY_ID_2
+project-ids:
+  - UPLOAD_ID
+nomad-url: https://nomad-lab.eu/backend/playground/api/v1
+references-path: data/references
+ignore-paths:
+  - data.path1
+  - data.path2
+processing-retries: 10
+processing-sleeptime: 30
+continue: true
+skip-compare: false
+```
+
+### Configuration options
+
+- `entry-ids` lists the NOMAD entries to check.
+- `project-ids` lists the upload IDs to reprocess before checking entries. Omit it to use the existing archives.
+- `nomad-url` sets the API base URL of the NOMAD instance.
+- `references-path` sets the local reference archive directory, which defaults to `data/references`. Relative paths are resolved from the current working directory.
+- `ignore-paths` lists archive paths to exclude from comparison.
+- `processing-retries` sets the maximum number of status checks per upload, which defaults to 10.
+- `processing-sleeptime` sets the wait in seconds when an upload is still processing, which defaults to 30.
+- `continue` lets the pipeline check subsequent entries after a download or comparison fails. A reprocessing failure stops the run before entries are checked.
+- `skip-compare` skips reference comparison and still reports processing errors from the downloaded archives.
+
+Configuration file values take precedence over their corresponding command-line arguments. Use `--help` for all available command-line options.
+
+### Create a reference archive
+
+Save the current archive before reprocessing an entry. Create the reference directory first if it does not exist.
+
+```bash
+mkdir -p data/references
+nomad-simulation-oasis-pipeline --create-reference --reference-entry-id ENTRY_ID
+```
+
+The command writes `data/references/ENTRY_ID.archive.json` without the processing logs. It prints processing errors and warnings to standard error. Use `--references-path` to choose another directory and `--overwrite` to replace an existing reference.
+
+### Fail on archive differences
+
+Use `--assert` to exit with a nonzero status if any comparison reports differences. The pipeline prints the JSON results first.
+
+```bash
+nomad-simulation-oasis-pipeline --config oasis.yaml --assert
+```
+
+### Output
+
+The pipeline prints a JSON object keyed by entry ID. Each entry contains archive differences under `comparsion_results` and processing log records at level `ERROR` or `EXCEPTION` under `errors`. With `--continue`, failed entries are omitted from the JSON and their failures are printed to standard error.

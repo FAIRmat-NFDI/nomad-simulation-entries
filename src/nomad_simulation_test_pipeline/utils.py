@@ -4,11 +4,21 @@ from math import isclose
 from pathlib import Path
 
 import yaml
+from pandas import DataFrame
 
 
 def read_config_file(config_path: str):
     config_path = Path(config_path)
     return yaml.safe_load(config_path.read_text())
+
+
+def write_output_CSV(differences: dict, output_path: Path | str):
+    data = DataFrame([
+        {"entry_id": entry_id, **result}
+        for entry_id, entry in differences.items()
+        for result in entry["comparison_results"]
+    ])
+    data.to_csv(output_path, index=False)
 
 
 # thanks chatty

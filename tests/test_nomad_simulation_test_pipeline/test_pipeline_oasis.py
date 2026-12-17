@@ -1,5 +1,6 @@
 import json
 import sys
+from csv import DictReader
 from unittest.mock import Mock, call
 
 import pytest
@@ -92,7 +93,12 @@ def test_config_reprocesses_upload_before_comparing_archive(
         archive_response(error, warning, exception),
     ]
 
-    run_oasis("--config", str(config_path), "--nomad-url", "https://other.example.test")
+    csv_path = tmp_path / "differences.csv"
+    run_oasis(
+        "--config", str(config_path),
+        "--nomad-url", "https://other.example.test",
+        "--output-csv-path", str(csv_path),
+    )
 
     assert mock_http.call_args_list == [
         call("POST", f"{UPLOAD_URL}/action/process", AUTHORIZATION),
@@ -103,9 +109,14 @@ def test_config_reprocesses_upload_before_comparing_archive(
     mock_sleep.assert_called_once_with(3)
     result = json.loads(capsys.readouterr().out)[ENTRY_ID]
     assert result["errors"] == [error, exception]
-    assert result["comparsion_results"] == [
+    assert result["comparison_results"] == [
         {"path": "data.energy", "kind": "different", "candidate": 1.0, "reference": 2.0}
     ]
+    with csv_path.open(newline="") as csv_file:
+        [row] = DictReader(csv_file)
+    assert row["entry_id"] == ENTRY_ID
+    assert row["path"] == "data.energy"
+    assert row["kind"] == "different"
 
 
 def test_processing_stops_when_retries_are_exhausted(run_oasis, mock_http):
@@ -156,7 +167,7 @@ def test_archive_download_failure(run_oasis, mock_http, capsys, continue_on_erro
         run_oasis(*args, "--continue")
         captured = capsys.readouterr()
         assert json.loads(captured.out) == {
-            ENTRY_ID: {"comparsion_results": [], "errors": []},
+            ENTRY_ID: {"comparison_results": [], "errors": []},
         }
         assert failed_id in captured.err
         assert "Download failed" in captured.err
@@ -227,7 +238,7 @@ def test_assert_reports_archive_differences(tmp_path, run_oasis, mock_http, caps
         )
 
     result = json.loads(capsys.readouterr().out)[ENTRY_ID]
-    assert [item["path"] for item in result["comparsion_results"]] == ["data.energy"]
+    assert [item["path"] for item in result["comparison_results"]] == ["data.energy"]
 
 
 def test_missing_token_prevents_download(monkeypatch, run_oasis, mock_http):

@@ -144,6 +144,7 @@ local-mainfiles:
   - simulation.out
   - null
 references-path: path/to/references
+output-csv-path: local-differences.csv
 ignore-paths:
   - data.path1
   - data.path2
@@ -159,10 +160,11 @@ skip-compare: false
 - `entry-ids`: NOMAD entry IDs to process.
 - `local-mainfiles`: Local mainfile paths corresponding to the entry IDs in the same order. Use `null` or omit trailing paths to download the corresponding entries instead.
 - `references-path` sets the reference archive directory, which defaults to `data/references`. Relative paths are resolved from the current working directory. Absolute paths are also supported.
+- `output-csv-path` sets the path to an optional CSV report of archive differences.
 - `ignore-paths`: Archive paths to exclude from comparison.
 - `nomad-exe-path`: Path to the local NOMAD executable.
 - `mainfile-only`: Download only the mainfile instead of all associated raw files.
-- `overwrite`: Allow overwriting existing downloaded files.
+- `overwrite` allows replacing existing downloaded files and CSV reports.
 - `continue`: Continue processing subsequent entries if an entry fails.
 - `skip-compare`: Skip comparison against reference archives.
 
@@ -183,6 +185,14 @@ The assertion checks only differences reported by comparisons. It honors `--igno
 Downloaded files, generated archives and parser logs are stored in `data/<ENTRY_ID>/`. When comparison is enabled, provide `<ENTRY_ID>.archive.json` in the reference archive directory.
 
 Comparison results and parser logs are printed to standard output in JSON format. Failed entries are omitted from the results when `--continue` is enabled. A one-second delay is applied after each processed or skipped entry.
+
+Use `--output-csv-path` to also write one CSV row per archive difference, including the entry ID, archive path, and difference kind.
+
+```bash
+nomad-simulation-test-pipeline --entry-id ENTRY_ID --output-csv-path local-differences.csv
+```
+
+Use `--overwrite` or set `overwrite: true` in the YAML config to replace an existing report.
 
 # NOMAD Oasis Parser Test Pipeline
 
@@ -224,11 +234,13 @@ project-ids:
   - UPLOAD_ID
 nomad-url: https://nomad-lab.eu/backend/playground/api/v1
 references-path: data/references
+output-csv-path: oasis-differences.csv
 ignore-paths:
   - data.path1
   - data.path2
 processing-retries: 10
 processing-sleeptime: 30
+overwrite: false
 continue: true
 skip-compare: false
 ```
@@ -239,9 +251,11 @@ skip-compare: false
 - `project-ids` lists the upload IDs to reprocess before checking entries. Omit it to use the existing archives.
 - `nomad-url` sets the API base URL of the NOMAD instance.
 - `references-path` sets the local reference archive directory, which defaults to `data/references`. Relative paths are resolved from the current working directory.
+- `output-csv-path` sets the path to an optional CSV report of archive differences.
 - `ignore-paths` lists archive paths to exclude from comparison.
 - `processing-retries` sets the maximum number of status checks per upload, which defaults to 10.
 - `processing-sleeptime` sets the wait in seconds when an upload is still processing, which defaults to 30.
+- `overwrite` allows replacing an existing CSV report and existing reference archives
 - `continue` lets the pipeline check subsequent entries after a download or comparison fails. A reprocessing failure stops the run before entries are checked.
 - `skip-compare` skips reference comparison and still reports processing errors from the downloaded archives.
 
@@ -268,4 +282,12 @@ nomad-simulation-oasis-pipeline --config oasis.yaml --assert
 
 ### Output
 
-The pipeline prints a JSON object keyed by entry ID. Each entry contains archive differences under `comparsion_results` and processing log records at level `ERROR` or `EXCEPTION` under `errors`. With `--continue`, failed entries are omitted from the JSON and their failures are printed to standard error.
+The pipeline prints a JSON object keyed by entry ID. Each entry contains archive differences under `comparison_results` and processing log records at level `ERROR` or `EXCEPTION` under `errors`. With `--continue`, failed entries are omitted from the JSON and their failures are printed to standard error.
+
+Use `--output-csv-path` to also write one CSV row per archive difference, including the entry ID, archive path, and difference kind.
+
+```bash
+nomad-simulation-oasis-pipeline --entry-ids ENTRY_ID --output-csv-path oasis-differences.csv
+```
+
+Use `--overwrite` or set `overwrite: true` in the YAML config to replace an existing report.

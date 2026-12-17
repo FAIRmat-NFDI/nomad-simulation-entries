@@ -17,11 +17,13 @@ project-ids:
 - upload-id-1
 nomad-url: {NOMAD_URL}
 references-path: data/references
+output-csv-path: oasis-differences.csv
 ignore-paths:
 - data.path1
 - data.path2
 processing-retries: 10
 processing-sleeptime: 30
+overwrite: false
 skip-compare: false"""
 PROGRAM_DESCRIPTION="""Reprocess uploads in the NOMAD playground and compare the archives to local references.
 
@@ -87,7 +89,7 @@ def run_oasis_pipeline_single(entry_id,
     if not skip_compare:
         ref_path = Path(references_path).absolute() / f"{entry_id}.archive.json"
         reference_archive = json.loads(ref_path.read_text())
-        comparsion_results = compare_dicts(archive, reference_archive, ignore_paths=ignore_paths)
+        comparison_results = compare_dicts(archive, reference_archive, ignore_paths=ignore_paths)
     else:
-        comparsion_results = []
-    return [comparsion_results, errors]
+        comparison_results = []
+    return [comparison_results, errors]

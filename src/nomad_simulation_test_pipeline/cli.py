@@ -28,7 +28,7 @@ from nomad_simulation_test_pipeline.oasis import (
 from nomad_simulation_test_pipeline.oasis import (
     PROGRAM_DESCRIPTION as PROGRAM_DESCRIPTION_OASIS,
 )
-from nomad_simulation_test_pipeline.utils import read_config_file
+from nomad_simulation_test_pipeline.utils import read_config_file, write_output_CSV
 
 
 def main_local():
@@ -67,6 +67,11 @@ def main_local():
                         default="none",
                         type=str, 
                         help="path to config yaml file")
+
+    parser.add_argument("--output-csv-path",
+                        default="none",
+                        type=str,
+                        help="create a CSV with a table of the differences to the references at given path")
 
     parser.add_argument("--mainfile-only",
                         action="store_true",
@@ -112,7 +117,7 @@ def main_local():
     results = {}
     for entry, local_path in zip(entries, local_paths):
         try:
-            comparsion_results, error_file_path = run_pipeline_single(
+            comparison_results, error_file_path = run_pipeline_single(
                 entry,
                 local_mainfile=local_path,
                 mainfile_only = config.get("mainfile-only", args.mainfile_only),
@@ -121,7 +126,7 @@ def main_local():
                 references_path = config.get("references-path", args.references_path),
                 ignore_paths = config.get("ignore-paths", args.ignore_paths),
                 skip_compare = config.get("skip-compare", args.skip_compare))
-            results[entry] = {"comparsion_results": comparsion_results, "errors": error_file_path.read_text()}
+            results[entry] = {"comparison_results": comparison_results, "errors": error_file_path.read_text()}
         except Exception as e:
             if config.get("continue", args.continue_):
                 print(f"Failed data preparation for entry {entry}, with exception {e!s}", file=sys.stderr)
@@ -131,8 +136,16 @@ def main_local():
 
     print(json.dumps(results))
 
+    output_csv_path = config.get("output-csv-path", args.output_csv_path)
+
+    if output_csv_path != "none":
+        csv_path = Path(output_csv_path).absolute()
+        if csv_path.exists() and not config.get("overwrite", args.overwrite):
+            raise FileExistsError(f"File at {csv_path!s} exists! Set --overwrite flag to overwrite.")
+        write_output_CSV(results, csv_path)
+
     if args.assert_:
-        assert sum(len(result['comparsion_results']) for result in results.values()) == 0, 'The comparison discovered differences between the candidate(s) and the reference'
+        assert sum(len(result['comparison_results']) for result in results.values()) == 0, 'The comparison discovered differences between the candidate(s) and the reference'
 
 def main_oasis():
     parser = ArgumentParser(
@@ -180,6 +193,11 @@ def main_oasis():
                         default="none",
                         type=str, 
                         help="path to config yaml file")
+
+    parser.add_argument("--output-csv-path",
+                        default="none",
+                        type=str,
+                        help="create a CSV with a table of the differences to the references at given path")
 
     parser.add_argument("--nomad-url",
                         default=NOMAD_URL,
@@ -261,7 +279,7 @@ def main_oasis():
                 references_path = config.get("references-path", args.references_path),
                 ignore_paths = config.get("ignore-paths", args.ignore_paths),
                 skip_compare = config.get("skip-compare", args.skip_compare))
-            results[entry_id] = {"comparsion_results": comparison_results, "errors": errors}
+            results[entry_id] = {"comparison_results": comparison_results, "errors": errors}
         except Exception as e:
             if config.get("continue", args.continue_):
                 print(f"Failed data preparation for entry {entry_id}, with exception {e!s}", file=sys.stderr)
@@ -270,5 +288,14 @@ def main_oasis():
 
     print(json.dumps(results, indent=4))
 
+    output_csv_path = config.get("output-csv-path", args.output_csv_path)
+
+    if output_csv_path != "none":
+        csv_path = Path(output_csv_path).absolute()
+        if csv_path.exists() and not config.get("overwrite", args.overwrite):
+            raise FileExistsError(f"File at {csv_path!s} exists! Set --overwrite flag to overwrite.")
+        write_output_CSV(results, csv_path)
+
+
     if args.assert_:
-        assert sum(len(result['comparsion_results']) for result in results.values()) == 0, 'The comparison discovered differences between the candidate(s) and the reference'
+        assert sum(len(result['comparison_results']) for result in results.values()) == 0, 'The comparison discovered differences between the candidate(s) and the reference'

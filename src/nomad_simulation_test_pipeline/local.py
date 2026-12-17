@@ -43,6 +43,7 @@ local-mainfiles:
 - path/to/b
 - path/to/c
 references-path: data/references
+output-csv-path: local-differences.csv
 ignore-paths:
 - data.path1
 - data.path2

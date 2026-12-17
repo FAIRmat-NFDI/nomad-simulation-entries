@@ -1,6 +1,7 @@
 import json
 import sys
 import zipfile
+from csv import DictReader
 from io import BytesIO
 from subprocess import CalledProcessError, CompletedProcess
 from unittest.mock import Mock, call
@@ -302,7 +303,7 @@ def test_local_mainfile_cli(
     mock_sleep.assert_called_once_with(1)
     assert json.loads(capsys.readouterr().out) == {
         LOCAL_ENTRY_ID: {
-            "comparsion_results": [], "errors": "Example parser log"
+            "comparison_results": [], "errors": "Example parser log"
         }
     }
 
@@ -365,7 +366,7 @@ def test_mixed_local_and_remote_config(
     assert mock_sleep.call_args_list == [call(1)] * len(entries)
     results = json.loads(capsys.readouterr().out)
     assert list(results) == entries
-    assert all(result["comparsion_results"] == [] for result in results.values())
+    assert all(result["comparison_results"] == [] for result in results.values())
     assert all(result["errors"] == "Example parser log" for result in results.values())
 
 
@@ -394,7 +395,7 @@ def test_ignore_paths(
     )
     mock_sleep.assert_called_once_with(1)
     results = json.loads(capsys.readouterr().out)
-    assert results[ENTRY_ID]["comparsion_results"] == []
+    assert results[ENTRY_ID]["comparison_results"] == []
     assert results[ENTRY_ID]["errors"] == "Example parser log"
 
 
@@ -422,7 +423,7 @@ def test_custom_references_path(
     cli.main_local()
 
     assert json.loads(capsys.readouterr().out) == {
-        ENTRY_ID: {"comparsion_results": [], "errors": "Example parser log"}
+        ENTRY_ID: {"comparison_results": [], "errors": "Example parser log"}
     }
 
 
@@ -444,7 +445,11 @@ def test_assert_archive_comparison(
     (reference_dir / f"{SECOND_ENTRY_ID}.archive.json").write_text(
         json.dumps({"data": {"energy": reference_energy}})
     )
-    config_path = write_config({"entry-ids": [ENTRY_ID, SECOND_ENTRY_ID]})
+    csv_path = tmp_path / "differences.csv"
+    config_path = write_config({
+        "entry-ids": [ENTRY_ID, SECOND_ENTRY_ID],
+        "output-csv-path": str(csv_path),
+    })
     if assert_matches:
         monkeypatch.setattr(
             sys, "argv", ["pipeline", "--config", str(config_path), "--assert"]
@@ -458,11 +463,17 @@ def test_assert_archive_comparison(
         cli.main_local()
 
     results = json.loads(capsys.readouterr().out)
-    assert results[ENTRY_ID]["comparsion_results"] == []
-    differences = results[SECOND_ENTRY_ID]["comparsion_results"]
+    assert results[ENTRY_ID]["comparison_results"] == []
+    differences = results[SECOND_ENTRY_ID]["comparison_results"]
     assert [difference["path"] for difference in differences] == (
         ["data.energy"] if has_differences else []
     )
+    with csv_path.open(newline="") as csv_file:
+        reported_differences = [
+            (row["entry_id"], row["path"]) for row in DictReader(csv_file)
+        ]
+    expected_differences = [(SECOND_ENTRY_ID, "data.energy")] if has_differences else []
+    assert reported_differences == expected_differences
 
 
 @pytest.mark.parametrize("continue_on_error", [False, True])

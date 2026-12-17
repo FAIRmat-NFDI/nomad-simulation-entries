@@ -107,3 +107,194 @@ uv run python -m scripts.collect_entries --codes "atomisticparsers:h5md_parser_e
 - Each code/parser gets its own metadata file saved alongside the entries JSONL
 - Simulation code queries use `results.method.simulation.program_name`
 - Parser queries use `parser_name`
+
+# nomad_simulation_test_pipeline
+
+# Local NOMAD Parser Test Pipeline
+
+This script tests local NOMAD parser implementations using data from the public NOMAD repository or previously downloaded local files. It runs the local NOMAD parser and compares the resulting archives against reference archives.
+
+## Usage
+
+Download and process a NOMAD entry:
+
+```bash
+nomad-simulation-test-pipeline --entry-id ENTRY_ID
+```
+
+Process an existing local mainfile without downloading data:
+
+```bash
+nomad-simulation-test-pipeline --entry-id ENTRY_ID --local-mainfile simulation.out
+```
+
+Use `--references-path` to choose a directory of reference archives.
+
+```bash
+nomad-simulation-test-pipeline --entry-id ENTRY_ID --references-path path/to/references
+```
+
+Alternatively, use a YAML configuration file to process multiple entries:
+
+```bash
+nomad-simulation-test-pipeline --config config.yaml
+```
+
+Example configuration:
+
+```yaml
+entry-ids:
+  - ENTRY_ID_1
+  - ENTRY_ID_2
+  - ENTRY_ID_3
+local-mainfiles:
+  - simulation.out
+  - null
+references-path: path/to/references
+output-csv-path: local-differences.csv
+ignore-paths:
+  - data.path1
+  - data.path2
+nomad-exe-path: nomad
+mainfile-only: false
+overwrite: false
+continue: true
+skip-compare: false
+```
+
+### Configuration options
+
+- `entry-ids`: NOMAD entry IDs to process.
+- `local-mainfiles`: Local mainfile paths corresponding to the entry IDs in the same order. Use `null` or omit trailing paths to download the corresponding entries instead.
+- `references-path` sets the reference archive directory, which defaults to `data/references`. Relative paths are resolved from the current working directory. Absolute paths are also supported.
+- `output-csv-path` sets the path to an optional CSV report of archive differences.
+- `ignore-paths`: Archive paths to exclude from comparison.
+- `nomad-exe-path`: Path to the local NOMAD executable.
+- `mainfile-only`: Download only the mainfile instead of all associated raw files.
+- `overwrite` allows replacing existing downloaded files and CSV reports.
+- `continue`: Continue processing subsequent entries if an entry fails.
+- `skip-compare`: Skip comparison against reference archives.
+
+Configuration file values take precedence over their corresponding command-line arguments. Use `--help` for all available command-line options.
+
+### Fail on archive differences
+
+Pass the `--assert` command-line flag to make the pipeline exit with a nonzero status if any comparison reports differences. The pipeline prints the JSON results before raising the assertion.
+
+```bash
+nomad-simulation-test-pipeline --config config.yaml --assert
+```
+
+The assertion checks only differences reported by comparisons. It honors `--ignore-paths` and has no differences to check when comparison is skipped. Entries omitted under `--continue` are outside the assertion's scope.
+
+### Output
+
+Downloaded files, generated archives and parser logs are stored in `data/<ENTRY_ID>/`. When comparison is enabled, provide `<ENTRY_ID>.archive.json` in the reference archive directory.
+
+Comparison results and parser logs are printed to standard output in JSON format. Failed entries are omitted from the results when `--continue` is enabled. A one-second delay is applied after each processed or skipped entry.
+
+Use `--output-csv-path` to also write one CSV row per archive difference, including the entry ID, archive path, and difference kind.
+
+```bash
+nomad-simulation-test-pipeline --entry-id ENTRY_ID --output-csv-path local-differences.csv
+```
+
+Use `--overwrite` or set `overwrite: true` in the YAML config to replace an existing report.
+
+# NOMAD Oasis Parser Test Pipeline
+
+This pipeline reprocesses uploads on a NOMAD Oasis instance and compares the resulting entry archives against local reference archives. It uses the NOMAD playground by default.
+
+## Usage
+
+Export a personal access token (PAT) for the NOMAD instance before running the pipeline.
+
+```bash
+export NOMAD_PAT='YOUR_NOMAD_PAT'
+```
+
+Compare existing entry archives against their references.
+
+```bash
+nomad-simulation-oasis-pipeline --entry-ids ENTRY_ID_1 ENTRY_ID_2
+```
+
+Reprocess an upload before comparing its entries. Pass upload IDs to `--project-ids` and entry IDs to `--entry-ids`.
+
+```bash
+nomad-simulation-oasis-pipeline --project-ids UPLOAD_ID --entry-ids ENTRY_ID_1 ENTRY_ID_2
+```
+
+Alternatively, use a YAML configuration file.
+
+```bash
+nomad-simulation-oasis-pipeline --config oasis.yaml
+```
+
+Example configuration
+
+```yaml
+entry-ids:
+  - ENTRY_ID_1
+  - ENTRY_ID_2
+project-ids:
+  - UPLOAD_ID
+nomad-url: https://nomad-lab.eu/backend/playground/api/v1
+references-path: data/references
+output-csv-path: oasis-differences.csv
+ignore-paths:
+  - data.path1
+  - data.path2
+processing-retries: 10
+processing-sleeptime: 30
+overwrite: false
+continue: true
+skip-compare: false
+```
+
+### Configuration options
+
+- `entry-ids` lists the NOMAD entries to check.
+- `project-ids` lists the upload IDs to reprocess before checking entries. Omit it to use the existing archives.
+- `nomad-url` sets the API base URL of the NOMAD instance.
+- `references-path` sets the local reference archive directory, which defaults to `data/references`. Relative paths are resolved from the current working directory.
+- `output-csv-path` sets the path to an optional CSV report of archive differences.
+- `ignore-paths` lists archive paths to exclude from comparison.
+- `processing-retries` sets the maximum number of status checks per upload, which defaults to 10.
+- `processing-sleeptime` sets the wait in seconds when an upload is still processing, which defaults to 30.
+- `overwrite` allows replacing an existing CSV report and existing reference archives
+- `continue` lets the pipeline check subsequent entries after a download or comparison fails. A reprocessing failure stops the run before entries are checked.
+- `skip-compare` skips reference comparison and still reports processing errors from the downloaded archives.
+
+Configuration file values take precedence over their corresponding command-line arguments. Use `--help` for all available command-line options.
+
+### Create a reference archive
+
+Save the current archive before reprocessing an entry. Create the reference directory first if it does not exist.
+
+```bash
+mkdir -p data/references
+nomad-simulation-oasis-pipeline --create-reference --reference-entry-id ENTRY_ID
+```
+
+The command writes `data/references/ENTRY_ID.archive.json` without the processing logs. It prints processing errors and warnings to standard error. Use `--references-path` to choose another directory and `--overwrite` to replace an existing reference.
+
+### Fail on archive differences
+
+Use `--assert` to exit with a nonzero status if any comparison reports differences. The pipeline prints the JSON results first.
+
+```bash
+nomad-simulation-oasis-pipeline --config oasis.yaml --assert
+```
+
+### Output
+
+The pipeline prints a JSON object keyed by entry ID. Each entry contains archive differences under `comparison_results` and processing log records at level `ERROR` or `EXCEPTION` under `errors`. With `--continue`, failed entries are omitted from the JSON and their failures are printed to standard error.
+
+Use `--output-csv-path` to also write one CSV row per archive difference, including the entry ID, archive path, and difference kind.
+
+```bash
+nomad-simulation-oasis-pipeline --entry-ids ENTRY_ID --output-csv-path oasis-differences.csv
+```
+
+Use `--overwrite` or set `overwrite: true` in the YAML config to replace an existing report.
